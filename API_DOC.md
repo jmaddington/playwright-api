@@ -4,7 +4,16 @@ REST API for controlling Playwright browser automation
 
 Version: 1.0
 
-## Browser Control
+## Authentication
+
+API key authentication can be enabled by setting the `API_KEY` environment variable.
+When enabled, all requests must include the `x-api-key` header with a valid API key.
+
+- If `API_KEY` is not set: No authentication required
+- If `API_KEY` is set but empty: Authentication required but no valid keys
+- If `API_KEY` contains values: Authentication required with valid keys from the comma-separated list
+
+## Endpoints
 
 ### Get all active browser sessions
 
@@ -250,7 +259,6 @@ Version: 1.0
 | 200 | Session closed successfully |
 
 
-
 ## Data Types
 
 ### SessionResponseDto
@@ -282,7 +290,7 @@ Version: 1.0
 
 | Property | Type | Description | Required |
 | -------- | ---- | ----------- | -------- |
-| method | string | Search method to use | Yes |
+| method | enum: css, xpath, text, role, testid | Search method to use | Yes |
 | selector | string | Selector string to search for | Yes |
 | exact | boolean | Whether to perform exact text matching | No |
 | timeout | number | Timeout in milliseconds | No |
@@ -302,4 +310,7 @@ Version: 1.0
 
 | Property | Type | Description | Required |
 | -------- | ---- | ----------- | -------- |
+| selector | string | Selector to find the element | No |
+| x | number | X coordinate to click | No |
+| y | number | Y coordinate to click | No |
 

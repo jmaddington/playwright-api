@@ -3,12 +3,91 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AppModule } from '../src/app.module';
-import { AppService } from '../src/app.service';
 import { convertSwaggerToMarkdown } from '../src/swagger-to-markdown';
 import { SchemaObject, ReferenceObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 
+interface SwaggerDocument {
+  info: {
+    title: string;
+    description: string;
+    version: string;
+  };
+  components?: {
+    schemas?: Record<string, SchemaObject | ReferenceObject>;
+    securitySchemes?: Record<string, any>;
+  };
+  paths: Record<string, any>;
+}
+
 function isSchemaObject(schema: SchemaObject | ReferenceObject): schema is SchemaObject {
   return !('$ref' in schema);
+}
+
+function isReferenceObject(obj: any): obj is ReferenceObject {
+  return obj && typeof obj === 'object' && '$ref' in obj;
+}
+
+function resolveSchemaRef(ref: string, components: SwaggerDocument['components']): SchemaObject | null {
+  // Remove the #/components/schemas/ prefix
+  const schemaName = ref.replace('#/components/schemas/', '');
+  const schema = components?.schemas?.[schemaName];
+  if (!schema) return null;
+  
+  // If it's already a SchemaObject, return it
+  if (isSchemaObject(schema)) return schema;
+  
+  // If it's a reference, try to resolve it
+  if (isReferenceObject(schema)) {
+    return resolveSchemaRef(schema.$ref, components);
+  }
+  
+  return null;
+}
+
+function generateSchemaMarkdown(document: SwaggerDocument): string {
+  let markdown = '\n## Data Types\n\n';
+  
+  if (!document.components?.schemas) {
+    return markdown;
+  }
+
+  for (const [name, schema] of Object.entries(document.components.schemas)) {
+    markdown += `### ${name}\n\n`;
+    
+    // If it's a reference, resolve it
+    const resolvedSchema = isSchemaObject(schema) ? schema : resolveSchemaRef(schema.$ref, document.components);
+    if (!resolvedSchema) {
+      console.warn(`Could not resolve schema for ${name}`);
+      continue;
+    }
+
+    if (resolvedSchema.type === 'object' && resolvedSchema.properties) {
+      markdown += '| Property | Type | Description | Required |\n';
+      markdown += '| -------- | ---- | ----------- | -------- |\n';
+      for (const [propName, propSchema] of Object.entries(resolvedSchema.properties)) {
+        const required = resolvedSchema.required?.includes(propName) ? 'Yes' : 'No';
+        
+        // Handle property directly since we know it's from Swagger
+        const prop = propSchema as SchemaObject;
+        const description = prop.description || '';
+        let type = prop.type || '';
+        
+        if (prop.enum) {
+          type = `enum: ${prop.enum.join(', ')}`;
+        }
+
+        markdown += `| ${propName} | ${type} | ${description} | ${required} |\n`;
+      }
+      markdown += '\n';
+    } else {
+      markdown += `Type: ${resolvedSchema.type}\n\n`;
+      if (resolvedSchema.enum) {
+        markdown += `Values: ${resolvedSchema.enum.join(', ')}\n\n`;
+      }
+    }
+  }
+
+  return markdown;
 }
 
 async function generateDocs() {
@@ -40,15 +119,20 @@ async function generateDocs() {
       extraModels: [], // Swagger will automatically find all models
       deepScanRoutes: true,
       ignoreGlobalPrefix: true
-    });
+    }) as SwaggerDocument;
     
     // Debug: Log the document structure
     console.log('Swagger document generated with paths:', Object.keys(document.paths));
     console.log('Available schemas:', Object.keys(document.components?.schemas || {}));
     
-    // Convert to markdown using the same converter as /docs/markdown
+    // Debug schema details
+    if (document.components?.schemas?.ClickElementDto) {
+      console.log('ClickElementDto schema:', JSON.stringify(document.components.schemas.ClickElementDto, null, 2));
+    }
+    
+    // Convert to markdown
     console.log('Converting to markdown...');
-    const markdown = convertSwaggerToMarkdown(document);
+    let markdown = convertSwaggerToMarkdown(document);
     
     // Debug: Check markdown content
     if (!markdown) {
@@ -56,36 +140,15 @@ async function generateDocs() {
     }
     console.log(`Markdown generated (${markdown.length} characters)`);
     
-    // Add schema definitions to the markdown
-    let finalMarkdown = markdown;
-    if (document.components?.schemas) {
-      finalMarkdown += '\n\n## Data Types\n\n';
-      for (const [name, schema] of Object.entries(document.components.schemas)) {
-        finalMarkdown += `### ${name}\n\n`;
-        if (isSchemaObject(schema) && schema.type === 'object' && schema.properties) {
-          finalMarkdown += '| Property | Type | Description | Required |\n';
-          finalMarkdown += '| -------- | ---- | ----------- | -------- |\n';
-          for (const [propName, prop] of Object.entries(schema.properties)) {
-            const required = schema.required?.includes(propName) ? 'Yes' : 'No';
-            const description = isSchemaObject(prop) ? prop.description || '' : '';
-            const type = isSchemaObject(prop) 
-              ? prop.type || (prop.enum ? `enum: ${prop.enum.join(', ')}` : 'any')
-              : 'reference';
-            finalMarkdown += `| ${propName} | ${type} | ${description} | ${required} |\n`;
-          }
-          finalMarkdown += '\n';
-        } else if (isSchemaObject(schema)) {
-          finalMarkdown += `Type: ${schema.type}\n\n`;
-        }
-      }
-    }
+    // Add schema definitions
+    markdown += generateSchemaMarkdown(document);
     
     // Ensure we're writing to the correct location
     const outputPath = path.resolve(process.cwd(), 'API_DOC.md');
     console.log(`Writing to file: ${outputPath}`);
     
     // Write to file
-    fs.writeFileSync(outputPath, finalMarkdown, 'utf8');
+    fs.writeFileSync(outputPath, markdown, 'utf8');
     
     // Verify file was written
     if (fs.existsSync(outputPath)) {

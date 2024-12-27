@@ -104,8 +104,25 @@ export class TypeTextDto {
 }
 
 export class ClickElementDto {
+  @ApiProperty({
+    description: 'Selector to find the element',
+    example: 'button[name="btnK"]',
+    required: false
+  })
   selector?: string;
+
+  @ApiProperty({
+    description: 'X coordinate to click',
+    example: 100,
+    required: false
+  })
   x?: number;
+
+  @ApiProperty({
+    description: 'Y coordinate to click',
+    example: 200,
+    required: false
+  })
   y?: number;
   // At least one of selector or coordinates must be provided
 }
