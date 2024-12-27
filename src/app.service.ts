@@ -8,6 +8,8 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
   private browser: Awaited<ReturnType<typeof chromium.connectOverCDP>>;
   private sessions: Map<string, Session> = new Map();
   private isConnected = false;
+  private healthCheckInterval: NodeJS.Timeout;
+  private readonly HEALTH_CHECK_INTERVAL = 15000; // 15 seconds
 
   constructor() {
     this.validateEnvironmentVariables();
@@ -27,10 +29,50 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     await this.setupBrowser();
+    this.startHealthCheck();
   }
 
   async onModuleDestroy() {
+    if (this.healthCheckInterval) {
+      clearInterval(this.healthCheckInterval);
+    }
     await this.cleanup();
+  }
+
+  private startHealthCheck() {
+    this.healthCheckInterval = setInterval(async () => {
+      console.log(`Running health check on ${this.sessions.size} sessions...`);
+      const deadSessions: string[] = [];
+
+      for (const [sessionId, session] of this.sessions.entries()) {
+        try {
+          // Try to evaluate a simple expression to check if the page is still responsive
+          await session.page.evaluate(() => true).catch(async (error) => {
+            console.error(`Session ${sessionId} health check failed:`, error);
+            deadSessions.push(sessionId);
+          });
+        } catch (error) {
+          console.error(`Error checking session ${sessionId}:`, error);
+          deadSessions.push(sessionId);
+        }
+      }
+
+      // Clean up dead sessions
+      for (const sessionId of deadSessions) {
+        const session = this.sessions.get(sessionId);
+        if (session) {
+          try {
+            await session.page.close().catch(() => {});
+            await session.context.close().catch(() => {});
+          } catch (error) {
+            console.error(`Error cleaning up session ${sessionId}:`, error);
+          } finally {
+            this.sessions.delete(sessionId);
+            console.log(`Removed dead session: ${sessionId}`);
+          }
+        }
+      }
+    }, this.HEALTH_CHECK_INTERVAL);
   }
 
   private async setupBrowser() {
