@@ -2,18 +2,28 @@ stages:
   - build
 
 variables:
-  DOCKER_IMAGE: playwright-api
-  DOCKER_TAG: latest
+  # These variables are typically set in GitLab's CI/CD settings
+  # CI_REGISTRY: The GitLab registry URL
+  # CI_REGISTRY_IMAGE: The full image name including registry and project path
+  # CI_REGISTRY_USER: Registry username
+  # CI_REGISTRY_PASSWORD: Registry password
+  # CI_COMMIT_SHA: The commit SHA
+  DOCKER_TAG: $CI_COMMIT_SHA
 
 build:
   stage: build
   tags:
     - shell
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
   script:
-    - docker build -t $DOCKER_IMAGE:$DOCKER_TAG .
-    - docker tag $DOCKER_IMAGE:$DOCKER_TAG $DOCKER_IMAGE:$CI_COMMIT_SHA
+    - docker build -t $CI_REGISTRY_IMAGE:$DOCKER_TAG .
+    - docker tag $CI_REGISTRY_IMAGE:$DOCKER_TAG $CI_REGISTRY_IMAGE:latest
+    - docker push $CI_REGISTRY_IMAGE:$DOCKER_TAG
+    - docker push $CI_REGISTRY_IMAGE:latest
+  after_script:
+    - docker logout $CI_REGISTRY
+    - docker image prune -f
   only:
     - master
-    - main
-  after_script:
-    - docker image prune -f 
+    - main 
