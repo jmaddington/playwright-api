@@ -15,7 +15,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     this.validateEnvironmentVariables();
   }
 
-  private validateEnvironmentVariables() {
+  protected validateEnvironmentVariables() {
     const { BROWSERLESS_TOKEN, BROWSERLESS_ENDPOINT } = process.env;
     
     if (!BROWSERLESS_TOKEN) {
@@ -238,6 +238,34 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
         
         const result: any = {};
         
+        // Check element visibility
+        try {
+          const isVisible = await element.isVisible();
+          const isEnabled = await element.isEnabled();
+          const box = await element.boundingBox();
+          
+          result.visibility = {
+            isVisible,
+            isEnabled,
+            // Check if element has size and position
+            hasSize: box !== null && box.width > 0 && box.height > 0,
+            // If we have a box, include the coordinates
+            ...(box && {
+              x: box.x,
+              y: box.y,
+              width: box.width,
+              height: box.height
+            })
+          };
+        } catch (error) {
+          console.error('Failed to check element visibility:', error);
+          result.visibility = {
+            isVisible: false,
+            isEnabled: false,
+            hasSize: false
+          };
+        }
+        
         if (innerText) {
           result.innerText = await element.innerText();
         }
@@ -332,16 +360,25 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async clickElement(sessionId: string, selector: string): Promise<void> {
+  async clickElement(sessionId: string, selector?: string, x?: number, y?: number): Promise<void> {
     await this.ensureBrowserConnection();
     const session = this.sessions.get(sessionId);
     if (!session) {
       throw new NotFoundException(`Session ${sessionId} not found`);
     }
+
     try {
-      // Wait for the element to be visible and enabled
-      await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
-      await session.page.click(selector);
+      if (selector) {
+        // Selector-based clicking
+        await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
+        await session.page.click(selector);
+      } else if (typeof x === 'number' && typeof y === 'number') {
+        // Coordinate-based clicking
+        await session.page.mouse.click(x, y);
+      } else {
+        throw new BadRequestException('Either selector or coordinates (x,y) must be provided');
+      }
+
       // Wait a bit for any navigation that might happen after click
       await session.page.waitForLoadState('networkidle').catch(() => {});
       await this.updateLastUrl(session);

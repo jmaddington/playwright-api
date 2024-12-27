@@ -104,11 +104,10 @@ export class TypeTextDto {
 }
 
 export class ClickElementDto {
-  @ApiProperty({
-    description: 'Selector to find the element to click',
-    example: 'button[type="submit"]'
-  })
-  selector: string;
+  selector?: string;
+  x?: number;
+  y?: number;
+  // At least one of selector or coordinates must be provided
 }
 
 export class SuccessResponseDto {

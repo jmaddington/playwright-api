@@ -141,15 +141,18 @@ export class AppController {
   }
 
   @Post('/session/:id/click')
-  @ApiOperation({ summary: 'Click an element' })
+  @ApiOperation({ summary: 'Click an element or coordinates on the page' })
   @ApiParam({ name: 'id', description: 'Session ID' })
-  @ApiBody({ type: ClickElementDto })
+  @ApiBody({ 
+    type: ClickElementDto,
+    description: 'Either provide a selector to click an element, or x,y coordinates to click a specific point'
+  })
   @ApiResponse({ status: 200, description: 'Click performed successfully', type: SuccessResponseDto })
   async clickElement(
     @Param('id') id: string,
     @Body() body: ClickElementDto
   ) {
-    await this.appService.clickElement(id, body.selector);
+    await this.appService.clickElement(id, body.selector, body.x, body.y);
     return { success: true };
   }
 
