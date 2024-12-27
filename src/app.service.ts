@@ -1,0 +1,227 @@
+import { Injectable, NotFoundException, BadRequestException, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { chromium } from 'playwright-core';
+import { Session, SessionPublic, DOMSearchQuery } from './app.types';
+import { v4 as uuidv4 } from 'uuid';
+
+@Injectable()
+export class AppService implements OnModuleInit, OnModuleDestroy {
+  private browser: Awaited<ReturnType<typeof chromium.connectOverCDP>>;
+  private sessions: Map<string, Session> = new Map();
+  private isConnected = false;
+
+  constructor() {}
+
+  async onModuleInit() {
+    await this.setupBrowser();
+  }
+
+  async onModuleDestroy() {
+    await this.cleanup();
+  }
+
+  private async setupBrowser() {
+    try {
+      const queryParams = new URLSearchParams({
+        token: process.env.BROWSERLESS_TOKEN,
+        timeout: '600000'
+      }).toString();
+      const wsEndpoint = `${process.env.BROWSERLESS_ENDPOINT}?${queryParams}`;
+      this.browser = await chromium.connectOverCDP(wsEndpoint);
+      this.isConnected = true;
+
+      // Handle disconnection
+      this.browser.on('disconnected', async () => {
+        console.log('Browser disconnected, attempting to reconnect...');
+        this.isConnected = false;
+        await this.setupBrowser();
+      });
+
+    } catch (error) {
+      console.error('Failed to setup browser:', error);
+      this.isConnected = false;
+      throw error;
+    }
+  }
+
+  private async cleanup() {
+    try {
+      // Clean up all sessions
+      for (const session of this.sessions.values()) {
+        await session.page.close().catch(() => {});
+        await session.context.close().catch(() => {});
+      }
+      this.sessions.clear();
+
+      // Close browser
+      if (this.browser) {
+        await this.browser.close().catch(() => {});
+      }
+    } catch (error) {
+      console.error('Error during cleanup:', error);
+    }
+  }
+
+  private async ensureBrowserConnection() {
+    if (!this.isConnected) {
+      await this.setupBrowser();
+    }
+  }
+
+  getSessions(): SessionPublic[] {
+    return Array.from(this.sessions.values()).map(({ id, name }) => ({ id, name }));
+  }
+
+  async createSession(name: string): Promise<SessionPublic> {
+    await this.ensureBrowserConnection();
+    
+    const id = uuidv4();
+    const context = await this.browser.newContext();
+    const page = await context.newPage();
+    
+    // Set default timeouts
+    await page.setDefaultTimeout(60000); // 60 seconds
+    await page.setDefaultNavigationTimeout(60000);
+    
+    const session: Session = {
+      id,
+      name,
+      context,
+      page,
+    };
+
+    this.sessions.set(id, session);
+    return { id, name };
+  }
+
+  async gotoUrl(sessionId: string, url: string): Promise<void> {
+    await this.ensureBrowserConnection();
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+    await session.page.goto(url, {
+      waitUntil: 'networkidle',
+      timeout: 60000
+    });
+  }
+
+  async takeScreenshot(sessionId: string): Promise<Buffer> {
+    await this.ensureBrowserConnection();
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+    return await session.page.screenshot({ type: 'png' });
+  }
+
+  async getDom(sessionId: string): Promise<string> {
+    await this.ensureBrowserConnection();
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+    return await session.page.content();
+  }
+
+  async searchDom(sessionId: string, query: DOMSearchQuery): Promise<any[]> {
+    await this.ensureBrowserConnection();
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+
+    const { method, selector, exact = false, timeout = 5000, all = true, innerText = true, innerHTML = false, attributes = [] } = query;
+    
+    try {
+      let elements;
+      switch (method) {
+        case 'css':
+          elements = all ? await session.page.$$(selector) : [await session.page.$(selector)];
+          break;
+        case 'xpath':
+          elements = all ? await session.page.$$(`:xpath(${selector})`) : [await session.page.$(`xpath=${selector}`)];
+          break;
+        case 'text':
+          elements = all 
+            ? await session.page.$$(`text=${exact ? '"' + selector + '"' : selector}`) 
+            : [await session.page.$(`text=${exact ? '"' + selector + '"' : selector}`)];
+          break;
+        case 'role':
+          elements = all 
+            ? await session.page.$$(`[role="${selector}"]`) 
+            : [await session.page.$(`[role="${selector}"]`)];
+          break;
+        case 'testid':
+          elements = all 
+            ? await session.page.$$(`[data-testid="${selector}"]`) 
+            : [await session.page.$(`[data-testid="${selector}"]`)];
+          break;
+        default:
+          throw new BadRequestException(`Unsupported search method: ${method}`);
+      }
+
+      elements = elements.filter(el => el !== null);
+      
+      const results = await Promise.all(elements.map(async (element) => {
+        if (!element) return null;
+        
+        const result: any = {};
+        
+        if (innerText) {
+          result.innerText = await element.innerText();
+        }
+        
+        if (innerHTML) {
+          result.innerHTML = await element.innerHTML();
+        }
+        
+        if (attributes.length > 0) {
+          result.attributes = {};
+          for (const attr of attributes) {
+            result.attributes[attr] = await element.getAttribute(attr);
+          }
+        }
+        
+        return result;
+      }));
+
+      return results.filter(r => r !== null);
+    } catch (error) {
+      throw new BadRequestException(`Failed to search DOM: ${error.message}`);
+    }
+  }
+
+  async typeText(sessionId: string, selector: string, text: string): Promise<void> {
+    await this.ensureBrowserConnection();
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+    try {
+      // Wait for the element to be visible and enabled
+      await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
+      await session.page.fill(selector, text);
+    } catch (error) {
+      throw new BadRequestException(`Failed to type text: ${error.message}`);
+    }
+  }
+
+  async clickElement(sessionId: string, selector: string): Promise<void> {
+    await this.ensureBrowserConnection();
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+    try {
+      // Wait for the element to be visible and enabled
+      await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
+      await session.page.click(selector);
+    } catch (error) {
+      throw new BadRequestException(`Failed to click element: ${error.message}`);
+    }
+  }
+
+  getHello(): string {
+    return 'Hello World!';
+  }
+}
