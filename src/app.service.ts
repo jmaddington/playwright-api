@@ -210,6 +210,60 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
             result.attributes[attr] = await element.getAttribute(attr);
           }
         }
+
+        // Generate a unique selector for this element
+        try {
+          // First try to get a simple selector using common attributes
+          const id = await element.getAttribute('id');
+          if (id) {
+            result.uniqueSelector = `#${id}`;
+            return result;
+          }
+
+          const name = await element.getAttribute('name');
+          if (name) {
+            const tagName = await element.evaluate(el => el.tagName.toLowerCase());
+            result.uniqueSelector = `${tagName}[name="${name}"]`;
+            return result;
+          }
+
+          const testId = await element.getAttribute('data-testid');
+          if (testId) {
+            result.uniqueSelector = `[data-testid="${testId}"]`;
+            return result;
+          }
+
+          const role = await element.getAttribute('role');
+          if (role) {
+            result.uniqueSelector = `[role="${role}"]`;
+            return result;
+          }
+
+          // If no simple selector works, generate a more specific one
+          const specificSelector = await element.evaluate((el) => {
+            const getPath = (element: Element): string => {
+              if (!element.parentElement) return '';
+              
+              const index = Array.from(element.parentElement.children)
+                .filter(child => child.tagName === element.tagName)
+                .indexOf(element) + 1;
+              
+              const tag = element.tagName.toLowerCase();
+              const classes = Array.from(element.classList).join('.');
+              const classSelector = classes ? `.${classes}` : '';
+              const nthChild = index > 1 ? `:nth-of-type(${index})` : '';
+              
+              return `${getPath(element.parentElement)} > ${tag}${classSelector}${nthChild}`;
+            };
+            
+            return getPath(el).trim();
+          });
+
+          result.uniqueSelector = specificSelector;
+        } catch (error) {
+          console.error('Failed to generate unique selector:', error);
+          result.uniqueSelector = null;
+        }
         
         return result;
       }));
