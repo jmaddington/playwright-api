@@ -1,37 +1,86 @@
-import { Controller, Get, Post, Body, Query, Param, Res } from '@nestjs/common';
+import { Controller, Get, Post, Body, Query, Param, Res, UseGuards } from '@nestjs/common';
 import { Response } from 'express';
+import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBody, ApiExcludeEndpoint, ApiHeader } from '@nestjs/swagger';
 import { AppService } from './app.service';
 import { DOMSearchQuery } from './app.types';
+import {
+  CreateSessionDto,
+  SessionResponseDto,
+  GotoUrlDto,
+  DOMSearchDto,
+  TypeTextDto,
+  ClickElementDto,
+  SuccessResponseDto
+} from './app.dto';
+import { convertSwaggerToMarkdown } from './swagger-to-markdown';
+import { ApiKeyGuard } from './api-key.guard';
 
+@ApiTags('Browser Control')
+@UseGuards(ApiKeyGuard)
+@ApiHeader({
+  name: 'x-api-key',
+  description: 'API Key for authentication (required if API_KEY environment variable is set)',
+  required: false
+})
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
+  @Get('/docs/markdown')
+  @ApiExcludeEndpoint()
+  async getMarkdownDocs(@Res() res: Response) {
+    // Get the Swagger JSON from the app
+    const swaggerJson = (global as any).SWAGGER_DOCS;
+    
+    // Convert to markdown using our custom converter
+    const markdown = convertSwaggerToMarkdown(swaggerJson);
+    
+    // Set headers for markdown download
+    res.setHeader('Content-Type', 'text/markdown');
+    res.setHeader('Content-Disposition', 'attachment; filename=api-docs.md');
+    
+    res.send(markdown);
+  }
+
   @Get('/sessions')
+  @ApiOperation({ summary: 'Get all active browser sessions' })
+  @ApiResponse({ status: 200, description: 'List of all sessions', type: [SessionResponseDto] })
   getSessions() {
     return this.appService.getSessions();
   }
 
   @Post('/session/new')
-  createSession(@Body() body: { name: string }) {
+  @ApiOperation({ summary: 'Create a new browser session' })
+  @ApiBody({ type: CreateSessionDto })
+  @ApiResponse({ status: 201, description: 'Session created successfully', type: SessionResponseDto })
+  createSession(@Body() body: CreateSessionDto) {
     return this.appService.createSession(body.name);
   }
 
   @Get('/session/new')
+  @ApiOperation({ summary: 'Create a new browser session with optional name' })
+  @ApiResponse({ status: 201, description: 'Session created successfully', type: SessionResponseDto })
   createSessionGet(@Query('name') name?: string) {
     return this.appService.createSession(name || `Session ${Date.now()}`);
   }
 
   @Post('/session/:id/goto')
+  @ApiOperation({ summary: 'Navigate to a URL in the specified session' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiBody({ type: GotoUrlDto })
+  @ApiResponse({ status: 200, description: 'Navigation successful', type: SuccessResponseDto })
   async gotoUrlPost(
     @Param('id') id: string,
-    @Body() body: { url: string }
+    @Body() body: GotoUrlDto
   ) {
     await this.appService.gotoUrl(id, body.url);
     return { success: true };
   }
 
   @Get('/session/:id/goto')
+  @ApiOperation({ summary: 'Navigate to a URL in the specified session' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'Navigation successful', type: SuccessResponseDto })
   async gotoUrlGet(
     @Param('id') id: string,
     @Query('url') url: string
@@ -41,6 +90,9 @@ export class AppController {
   }
 
   @Get('/session/:id/screenshot')
+  @ApiOperation({ summary: 'Take a screenshot of the current page' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'Screenshot taken successfully', content: { 'image/png': {} } })
   async getScreenshot(
     @Param('id') id: string,
     @Res() res: Response
@@ -51,6 +103,9 @@ export class AppController {
   }
 
   @Get('/session/:id/dom')
+  @ApiOperation({ summary: 'Get the current page DOM' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'DOM content', content: { 'text/html': {} } })
   async getDom(
     @Param('id') id: string,
     @Res() res: Response
@@ -61,28 +116,51 @@ export class AppController {
   }
 
   @Post('/session/:id/search')
+  @ApiOperation({ summary: 'Search for elements in the DOM' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiBody({ type: DOMSearchDto })
+  @ApiResponse({ status: 200, description: 'Search results' })
   async searchDom(
     @Param('id') id: string,
-    @Body() query: DOMSearchQuery
+    @Body() query: DOMSearchDto
   ) {
     return await this.appService.searchDom(id, query);
   }
 
   @Post('/session/:id/type')
+  @ApiOperation({ summary: 'Type text into an element' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiBody({ type: TypeTextDto })
+  @ApiResponse({ status: 200, description: 'Text typed successfully', type: SuccessResponseDto })
   async typeText(
     @Param('id') id: string,
-    @Body() body: { selector: string; text: string }
+    @Body() body: TypeTextDto
   ) {
     await this.appService.typeText(id, body.selector, body.text);
     return { success: true };
   }
 
   @Post('/session/:id/click')
+  @ApiOperation({ summary: 'Click an element' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiBody({ type: ClickElementDto })
+  @ApiResponse({ status: 200, description: 'Click performed successfully', type: SuccessResponseDto })
   async clickElement(
     @Param('id') id: string,
-    @Body() body: { selector: string }
+    @Body() body: ClickElementDto
   ) {
     await this.appService.clickElement(id, body.selector);
+    return { success: true };
+  }
+
+  @Post('/session/:id/keepalive')
+  @ApiOperation({ summary: 'Keep a browser session alive' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'Session kept alive successfully', type: SuccessResponseDto })
+  async keepAlive(
+    @Param('id') id: string
+  ) {
+    await this.appService.keepAlive(id);
     return { success: true };
   }
 }

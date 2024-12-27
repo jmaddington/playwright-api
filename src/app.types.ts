@@ -3,6 +3,7 @@ import { BrowserContext, Page } from 'playwright-core';
 export type SessionPublic = {
   id: string;
   name: string;
+  lastUrl: string;
 };
 
 export type Session = SessionPublic & {

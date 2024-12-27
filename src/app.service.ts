@@ -9,7 +9,21 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
   private sessions: Map<string, Session> = new Map();
   private isConnected = false;
 
-  constructor() {}
+  constructor() {
+    this.validateEnvironmentVariables();
+  }
+
+  private validateEnvironmentVariables() {
+    const { BROWSERLESS_TOKEN, BROWSERLESS_ENDPOINT } = process.env;
+    
+    if (!BROWSERLESS_TOKEN) {
+      throw new Error('BROWSERLESS_TOKEN environment variable is not set');
+    }
+    
+    if (!BROWSERLESS_ENDPOINT) {
+      throw new Error('BROWSERLESS_ENDPOINT environment variable is not set');
+    }
+  }
 
   async onModuleInit() {
     await this.setupBrowser();
@@ -21,13 +35,19 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
 
   private async setupBrowser() {
     try {
+      const { BROWSERLESS_TOKEN, BROWSERLESS_ENDPOINT } = process.env;
+      
       const queryParams = new URLSearchParams({
-        token: process.env.BROWSERLESS_TOKEN,
+        token: BROWSERLESS_TOKEN,
         timeout: '600000'
       }).toString();
-      const wsEndpoint = `${process.env.BROWSERLESS_ENDPOINT}?${queryParams}`;
+
+      const wsEndpoint = `${BROWSERLESS_ENDPOINT}?${queryParams}`;
+      console.log('Connecting to browserless at:', wsEndpoint);
+      
       this.browser = await chromium.connectOverCDP(wsEndpoint);
       this.isConnected = true;
+      console.log('Successfully connected to browserless');
 
       // Handle disconnection
       this.browser.on('disconnected', async () => {
@@ -67,8 +87,12 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private async updateLastUrl(session: Session): Promise<void> {
+    session.lastUrl = await session.page.url();
+  }
+
   getSessions(): SessionPublic[] {
-    return Array.from(this.sessions.values()).map(({ id, name }) => ({ id, name }));
+    return Array.from(this.sessions.values()).map(({ id, name, lastUrl }) => ({ id, name, lastUrl }));
   }
 
   async createSession(name: string): Promise<SessionPublic> {
@@ -87,10 +111,11 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       name,
       context,
       page,
+      lastUrl: 'about:blank'
     };
 
     this.sessions.set(id, session);
-    return { id, name };
+    return { id, name, lastUrl: session.lastUrl };
   }
 
   async gotoUrl(sessionId: string, url: string): Promise<void> {
@@ -103,6 +128,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       waitUntil: 'networkidle',
       timeout: 60000
     });
+    await this.updateLastUrl(session);
   }
 
   async takeScreenshot(sessionId: string): Promise<Buffer> {
@@ -111,6 +137,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     if (!session) {
       throw new NotFoundException(`Session ${sessionId} not found`);
     }
+    await this.updateLastUrl(session);
     return await session.page.screenshot({ type: 'png' });
   }
 
@@ -120,6 +147,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     if (!session) {
       throw new NotFoundException(`Session ${sessionId} not found`);
     }
+    await this.updateLastUrl(session);
     return await session.page.content();
   }
 
@@ -129,6 +157,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     if (!session) {
       throw new NotFoundException(`Session ${sessionId} not found`);
     }
+    await this.updateLastUrl(session);
 
     const { method, selector, exact = false, timeout = 5000, all = true, innerText = true, innerHTML = false, attributes = [] } = query;
     
@@ -201,6 +230,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       // Wait for the element to be visible and enabled
       await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
       await session.page.fill(selector, text);
+      await this.updateLastUrl(session);
     } catch (error) {
       throw new BadRequestException(`Failed to type text: ${error.message}`);
     }
@@ -216,12 +246,26 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       // Wait for the element to be visible and enabled
       await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
       await session.page.click(selector);
+      // Wait a bit for any navigation that might happen after click
+      await session.page.waitForLoadState('networkidle').catch(() => {});
+      await this.updateLastUrl(session);
     } catch (error) {
       throw new BadRequestException(`Failed to click element: ${error.message}`);
     }
   }
 
-  getHello(): string {
-    return 'Hello World!';
+  async keepAlive(sessionId: string): Promise<void> {
+    await this.ensureBrowserConnection();
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+    try {
+      // Evaluate a simple expression to keep the session alive
+      await session.page.evaluate(() => true);
+      await this.updateLastUrl(session);
+    } catch (error) {
+      throw new BadRequestException(`Failed to keep session alive: ${error.message}`);
+    }
   }
 }
