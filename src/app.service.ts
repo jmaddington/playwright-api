@@ -364,4 +364,20 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException(`Failed to keep session alive: ${error.message}`);
     }
   }
+
+  async closeSession(sessionId: string): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+    try {
+      await session.page.close().catch(() => {});
+      await session.context.close().catch(() => {});
+      this.sessions.delete(sessionId);
+      console.log(`Session ${sessionId} closed successfully`);
+    } catch (error) {
+      console.error(`Error closing session ${sessionId}:`, error);
+      throw new BadRequestException(`Failed to close session: ${error.message}`);
+    }
+  }
 }

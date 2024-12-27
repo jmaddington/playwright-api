@@ -13,6 +13,32 @@ else
     AUTH_HEADER=""
 fi
 
+# Function to cleanup session
+cleanup_session() {
+    local session_id=$1
+    echo -e "\nCleaning up session..."
+    curl -s -X DELETE "${BASE_URL}/session/${session_id}" $AUTH_HEADER
+    if [ $? -eq 0 ]; then
+        echo "Session cleaned up successfully"
+    else
+        echo "Failed to cleanup session"
+    fi
+}
+
+# Function to handle script exit
+cleanup() {
+    if [ -n "$SESSION_ID" ]; then
+        cleanup_session "$SESSION_ID"
+    fi
+    if [ -n "$KEEPALIVE_PID" ]; then
+        kill $KEEPALIVE_PID 2>/dev/null
+    fi
+    exit
+}
+
+# Set up trap for script interruption
+trap cleanup EXIT INT TERM
+
 echo "Testing Playwright API endpoints..."
 
 # Create a new session

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Query, Param, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Query, Param, Res, UseGuards, Delete } from '@nestjs/common';
 import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBody, ApiExcludeEndpoint, ApiHeader } from '@nestjs/swagger';
 import { AppService } from './app.service';
@@ -161,6 +161,17 @@ export class AppController {
     @Param('id') id: string
   ) {
     await this.appService.keepAlive(id);
+    return { success: true };
+  }
+
+  @Delete('/session/:id')
+  @ApiOperation({ summary: 'Close and remove a browser session' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'Session closed successfully', type: SuccessResponseDto })
+  async closeSession(
+    @Param('id') id: string
+  ) {
+    await this.appService.closeSession(id);
     return { success: true };
   }
 }
