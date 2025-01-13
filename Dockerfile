@@ -3,8 +3,10 @@ FROM node:18-slim as builder
 
 WORKDIR /app
 
-# Copy package files and TypeScript config
-COPY package*.json tsconfig*.json ./
+# Copy package files and config files
+COPY package*.json ./
+COPY tsconfig*.json ./
+COPY nest-cli.json ./
 
 # Install dependencies
 RUN npm install

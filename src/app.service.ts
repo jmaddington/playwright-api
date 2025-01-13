@@ -16,7 +16,11 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
   }
 
   protected validateEnvironmentVariables() {
-    const { BROWSERLESS_TOKEN, BROWSERLESS_ENDPOINT } = process.env;
+    const { BROWSERLESS_TOKEN, BROWSERLESS_ENDPOINT , WS_ENDPOINT } = process.env;
+    if (WS_ENDPOINT) {
+      console.log('Using custom WS_ENDPOINT:', WS_ENDPOINT);
+      return;
+    }
     
     if (!BROWSERLESS_TOKEN) {
       throw new Error('BROWSERLESS_TOKEN environment variable is not set');
@@ -77,14 +81,15 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
 
   private async setupBrowser() {
     try {
-      const { BROWSERLESS_TOKEN, BROWSERLESS_ENDPOINT } = process.env;
+      const { BROWSERLESS_TOKEN, BROWSERLESS_ENDPOINT , WS_ENDPOINT } = process.env;
+      
       
       const queryParams = new URLSearchParams({
         token: BROWSERLESS_TOKEN,
         timeout: '600000'
       }).toString();
 
-      const wsEndpoint = `${BROWSERLESS_ENDPOINT}?${queryParams}`;
+      const wsEndpoint = WS_ENDPOINT ? WS_ENDPOINT : `${BROWSERLESS_ENDPOINT}?${queryParams}`;
       console.log('Connecting to browserless at:', wsEndpoint);
       
       this.browser = await chromium.connectOverCDP(wsEndpoint);

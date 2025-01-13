@@ -1,0 +1,12 @@
+version: '3.8'
+
+services:
+  playwrightapi:
+    build: .
+    ports:
+      - "9342:9342"
+    environment:
+      - BROWSERLESS_TOKEN=${BROWSERLESS_TOKEN}
+      - BROWSERLESS_ENDPOINT=${BROWSERLESS_ENDPOINT}
+      - API_KEY=${API_KEY}
+    restart: unless-stopped 
