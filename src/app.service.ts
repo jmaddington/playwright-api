@@ -188,14 +188,15 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     return await session.page.screenshot({ type: 'png' });
   }
 
-  async getDom(sessionId: string): Promise<string> {
+  async getDom(sessionId: string): Promise<{ dom : string}> {
     await this.ensureBrowserConnection();
     const session = this.sessions.get(sessionId);
     if (!session) {
       throw new NotFoundException(`Session ${sessionId} not found`);
     }
     await this.updateLastUrl(session);
-    return await session.page.content();
+    const dom =await session.page.content();
+    return { dom };
   }
 
   async searchDom(sessionId: string, query: DOMSearchQuery): Promise<any[]> {
