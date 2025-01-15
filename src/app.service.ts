@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, OnModuleInit, OnMod
 import { chromium } from 'playwright-core';
 import { Session, SessionPublic, DOMSearchQuery } from './app.types';
 import { v4 as uuidv4 } from 'uuid';
-
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 @Injectable()
 export class AppService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(AppService.name);
@@ -11,9 +11,19 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
   private isConnected = false;
   private healthCheckInterval: NodeJS.Timeout;
   private readonly HEALTH_CHECK_INTERVAL = 15000; // 15 seconds
-
+  private sessionLock: Map<string, boolean> = new Map();
   constructor() {
     this.validateEnvironmentVariables();
+  }
+  async getSessionLock(sessionId: string): Promise<boolean> {
+    while (this.sessionLock.has(sessionId)) { 
+      await sleep( (Math.random() * 100 ) + 10 );
+    }
+    this.sessionLock.set(sessionId, true);
+    return true;
+  }
+  async releaseSessionLock(sessionId: string): Promise<void> {
+    this.sessionLock.delete(sessionId);
   }
 
   protected validateEnvironmentVariables() {
@@ -173,9 +183,10 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException(`Session ${sessionId} not found`);
     }
     await session.page.goto(url, {
-      waitUntil: 'networkidle',
+      waitUntil: 'load',
       timeout: 60000
     });
+    await sleep(1000);
     await this.updateLastUrl(session);
   }
 
@@ -359,11 +370,13 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException(`Session ${sessionId} not found`);
     }
     try {
-      // Wait for the element to be visible and enabled
+      await this.getSessionLock(sessionId);
       await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
       await session.page.fill(selector, text);
       await this.updateLastUrl(session);
+      await this.releaseSessionLock(sessionId);
     } catch (error) {
+      await this.releaseSessionLock(sessionId);
       throw new BadRequestException(`Failed to type text: ${error.message}`);
     }
   }

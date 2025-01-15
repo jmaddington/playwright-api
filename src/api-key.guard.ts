@@ -1,5 +1,7 @@
 import { Injectable, CanActivate, ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
+import * as dotenv from 'dotenv';
+dotenv.config();
 
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
@@ -20,13 +22,14 @@ export class ApiKeyGuard implements CanActivate {
   }
 
   canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<Request>();
+    const apiKey = request.header('x-api-key');
     // If API_KEY is not set, allow all requests
     if (!this.isApiKeyRequired) {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<Request>();
-    const apiKey = request.header('x-api-key');
+    
 
     // If API_KEY is set (even if empty), require the header
     if (!apiKey) {
