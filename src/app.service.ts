@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { chromium } from 'playwright-core';
 import { Session, SessionPublic, DOMSearchQuery } from './app.types';
 import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class AppService implements OnModuleInit, OnModuleDestroy {
+  private logger = new Logger(AppService.name);
   private browser: Awaited<ReturnType<typeof chromium.connectOverCDP>>;
   private sessions: Map<string, Session> = new Map();
   private isConnected = false;
@@ -351,6 +352,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
   }
 
   async typeText(sessionId: string, selector: string, text: string): Promise<void> {
+    this.logger.log(`Typing text into element with selector: "${selector}" with text: "${text}"`);
     await this.ensureBrowserConnection();
     const session = this.sessions.get(sessionId);
     if (!session) {
@@ -367,6 +369,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
   }
 
   async clickElement(sessionId: string, selector?: string, x?: number, y?: number): Promise<void> {
+    this.logger.log(`Clicking element with selector: ${selector} at coordinates: (${x}, ${y})`);
     await this.ensureBrowserConnection();
     const session = this.sessions.get(sessionId);
     if (!session) {
