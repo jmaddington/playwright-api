@@ -200,6 +200,29 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     return await session.page.screenshot({ type: 'png' });
   }
 
+  minifyDom(data: string): string {
+    const removeTags = ( tag , data ) => {
+      return data.replace( new RegExp( '<' + tag + '[^>]*>[^<]*</' + tag + '[^>]*>', 'gi' ), '' ).replace( new RegExp( '<' + tag + '[^>]*>', 'gi' ), '' ).replace( new RegExp( '</' + tag + '[^>]*>', 'gi' ), '' );
+    }
+    const removeHiddenTags = ( tag ,  data ) => {
+      data.replace( /"[^"]*base64[^"]*"/g, '')
+        // style="[^"]*display: none[^"]*"
+        return data.replace( new RegExp( '<' + tag + '[^>]*style="[^"]*display: none[^"]*"[^>]*>[^<]*</' + tag + '[^>]*>', 'gi' ), '' ).replace( new RegExp( '<' + tag + '[^>]*style="[^"]*display: none[^"][^>]*>', 'gi' ), '' );
+    }
+    data = removeTags( 'meta', data );
+    data = removeTags( 'link', data );
+    data = removeTags( 'script', data );
+    data = removeTags( 'style', data );
+    data = removeTags( 'svg', data );
+    data = removeTags( 'img', data );
+    data = removeTags( 'path', data );
+    data = removeHiddenTags( 'code', data );
+    
+    // Then remove any malformed closing meta tags
+    return data;
+
+  }
+
   async getDom(sessionId: string): Promise<{ dom : string}> {
     await this.ensureBrowserConnection();
     const session = this.sessions.get(sessionId);
@@ -208,7 +231,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     }
     await this.updateLastUrl(session);
     const dom =await session.page.content();
-    return { dom };
+    return { dom : this.minifyDom(String(dom)) };
   }
 
   async searchDom(sessionId: string, query: DOMSearchQuery): Promise<any[]> {
