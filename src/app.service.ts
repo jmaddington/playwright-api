@@ -419,7 +419,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     try {
       if (selector) {
         // Selector-based clicking
-        await session.page.waitForSelector(selector, { state: 'visible', timeout: 5000 });
+        await session.page.waitForSelector(selector, { state: 'visible', timeout: 2000 });
         await session.page.click(selector);
       } else if (typeof x === 'number' && typeof y === 'number') {
         // Coordinate-based clicking
