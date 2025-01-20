@@ -127,10 +127,18 @@ export class ClickElementDto {
   // At least one of selector or coordinates must be provided
 }
 
+export class KeyPressDto {
+  @ApiProperty({
+    description: 'Key to press (e.g., "Enter", "Tab", "ArrowDown")',
+    example: 'Enter'
+  })
+  keypress: string;
+}
+
 export class SuccessResponseDto {
   @ApiProperty({
     description: 'Whether the operation was successful',
     example: true
   })
   success: boolean;
-} 
+}

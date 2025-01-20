@@ -394,8 +394,12 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     }
     try {
       await this.getSessionLock(sessionId);
-      await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
-      await session.page.fill(selector, text);
+      if( selector ) {
+        await session.page.waitForSelector(selector, { state: 'visible', timeout: 2000 });
+        await session.page.fill(selector, text);
+      } else {
+        await session.page.keyboard.type(text);
+      }
       await this.updateLastUrl(session);
       await this.releaseSessionLock(sessionId);
     } catch (error) {
@@ -415,7 +419,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     try {
       if (selector) {
         // Selector-based clicking
-        await session.page.waitForSelector(selector, { state: 'visible', timeout: 60000 });
+        await session.page.waitForSelector(selector, { state: 'visible', timeout: 5000 });
         await session.page.click(selector);
       } else if (typeof x === 'number' && typeof y === 'number') {
         // Coordinate-based clicking
@@ -460,6 +464,21 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       console.error(`Error closing session ${sessionId}:`, error);
       throw new BadRequestException(`Failed to close session: ${error.message}`);
+    }
+  }
+
+  async pressKey(sessionId: string, key: string): Promise<void> {
+    this.logger.log(`Pressing key: ${key}`);
+    await this.ensureBrowserConnection();
+    const session = this.sessions.get(sessionId);
+    if (!session) {
+      throw new NotFoundException(`Session ${sessionId} not found`);
+    }
+    try {
+      await session.page.keyboard.press(key);
+      await this.updateLastUrl(session);
+    } catch (error) {
+      throw new BadRequestException(`Failed to press key: ${error.message}`);
     }
   }
 }

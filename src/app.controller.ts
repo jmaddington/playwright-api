@@ -10,7 +10,8 @@ import {
   DOMSearchDto,
   TypeTextDto,
   ClickElementDto,
-  SuccessResponseDto
+  SuccessResponseDto,
+  KeyPressDto
 } from './app.dto';
 import { convertSwaggerToMarkdown } from './swagger-to-markdown';
 import { ApiKeyGuard } from './api-key.guard';
@@ -175,6 +176,19 @@ export class AppController {
     @Param('id') id: string
   ) {
     await this.appService.closeSession(id);
+    return { success: true };
+  }
+
+  @Post('/session/:id/press')
+  @ApiOperation({ summary: 'Press a keyboard key' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiBody({ type: KeyPressDto })
+  @ApiResponse({ status: 200, description: 'Key pressed successfully', type: SuccessResponseDto })
+  async pressKey(
+    @Param('id') id: string,
+    @Body() body: KeyPressDto
+  ) {
+    await this.appService.pressKey(id, body.keypress);
     return { success: true };
   }
 }
