@@ -115,7 +115,18 @@ export class AppController {
     res.set('Content-Type', 'text/html');
     res.send(html);
   }
-
+  @Get('/session/:id/fulldom')
+  @ApiOperation({ summary: 'Get the current page DOM' })
+  @ApiParam({ name: 'id', description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'DOM content', content: { 'text/html': {} } })
+  async getFullDom(
+    @Param('id') id: string,
+    @Res() res: Response
+  ) {
+    const html = await this.appService.getDom(id , true );
+    res.set('Content-Type', 'text/html');
+    res.send(html);
+  }
   @Post('/session/:id/search')
   @ApiOperation({ summary: 'Search for elements in the DOM' })
   @ApiParam({ name: 'id', description: 'Session ID' })

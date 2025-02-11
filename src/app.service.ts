@@ -56,7 +56,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
 
   private startHealthCheck() {
     this.healthCheckInterval = setInterval(async () => {
-      console.log(`Running health check on ${this.sessions.size} sessions...`);
+      /*console.log(`Running health check on ${this.sessions.size} sessions...`);
       const deadSessions: string[] = [];
 
       for (const [sessionId, session] of this.sessions.entries()) {
@@ -86,7 +86,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
             console.log(`Removed dead session: ${sessionId}`);
           }
         }
-      }
+      } */
     }, this.HEALTH_CHECK_INTERVAL);
   }
 
@@ -97,7 +97,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       
       const queryParams = new URLSearchParams({
         token: BROWSERLESS_TOKEN,
-        timeout: '600000'
+        timeout: '600000000'
       }).toString();
 
       const wsEndpoint = WS_ENDPOINT ? WS_ENDPOINT : `${BROWSERLESS_ENDPOINT}?${queryParams}`;
@@ -123,6 +123,8 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
 
   private async cleanup() {
     try {
+      this.logger.error('Cleaning up...');
+      return;
       // Clean up all sessions
       for (const session of this.sessions.values()) {
         await session.page.close().catch(() => {});
@@ -217,13 +219,14 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     data = removeTags( 'img', data );
     data = removeTags( 'path', data );
     data = removeHiddenTags( 'code', data );
+    data = data.replace(/<!--[\s\S]*?-->/g, '');
     
     // Then remove any malformed closing meta tags
     return data;
 
   }
 
-  async getDom(sessionId: string): Promise<{ dom : string}> {
+  async getDom(sessionId: string , fullDom: boolean = false ): Promise<{ dom : string}> {
     await this.ensureBrowserConnection();
     const session = this.sessions.get(sessionId);
     if (!session) {
@@ -231,7 +234,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
     }
     await this.updateLastUrl(session);
     const dom =await session.page.content();
-    return { dom : this.minifyDom(String(dom)) };
+    return { dom : fullDom ? String(dom) : this.minifyDom(String(dom)) };
   }
 
   async searchDom(sessionId: string, query: DOMSearchQuery): Promise<any[]> {
@@ -429,7 +432,7 @@ export class AppService implements OnModuleInit, OnModuleDestroy {
       }
 
       // Wait a bit for any navigation that might happen after click
-      await session.page.waitForLoadState('networkidle').catch(() => {});
+      // await session.page.waitForLoadState('networkidle').catch(() => {});
       await this.updateLastUrl(session);
     } catch (error) {
       throw new BadRequestException(`Failed to click element: ${error.message}`);
